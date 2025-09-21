@@ -1,0 +1,193 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <title>✨ AI Image Generator</title>
+  <script src="https://js.puter.com/v2/"></script>
+  <style>
+    body {
+      font-family: "Segoe UI", Arial, sans-serif;
+      background: linear-gradient(135deg, #f0f4ff, #e6f7ff);
+      text-align: center;
+      padding: 20px;
+    }
+    h1 {
+      color: #333;
+      margin-bottom: 20px;
+    }
+    .card {
+      background: white;
+      padding: 25px;
+      border-radius: 16px;
+      box-shadow: 0 6px 20px rgba(0,0,0,0.1);
+      max-width: 520px;
+      margin: auto;
+      transition: transform 0.2s;
+    }
+    .card:hover {
+      transform: translateY(-3px);
+    }
+    input, textarea, button {
+      margin: 10px 0;
+      padding: 12px;
+      width: 90%;
+      border-radius: 10px;
+      border: 1px solid #ccc;
+      font-size: 15px;
+    }
+    textarea {
+      min-height: 80px;
+    }
+    button {
+      background: #007bff;
+      color: white;
+      font-weight: bold;
+      cursor: pointer;
+      transition: background 0.2s;
+    }
+    button:hover {
+      background: #0056b3;
+    }
+    #preview {
+      margin-top: 15px;
+    }
+    img {
+      max-width: 100%;
+      border-radius: 12px;
+      margin-top: 10px;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.1);
+    }
+    .download-btn {
+      display: block;
+      margin-top: 12px;
+      text-decoration: none;
+      color: white;
+      background: #28a745;
+      padding: 12px;
+      border-radius: 10px;
+      font-weight: bold;
+    }
+  </style>
+</head>
+<body>
+  <h1>✨ AI Image Generator</h1>
+  <div class="card">
+    <p>Upload an image (will be compressed to <b>60 KB</b>):</p>
+    
+    <input type="file" id="image" accept="image/*">
+    <textarea id="prompt" placeholder="Enter your prompt..."></textarea>
+    <button onclick="compressAndPreview()">📷 Preview & Compress</button>
+    <button onclick="generate()">🚀 Generate with AI</button>
+
+    <div id="preview"></div>
+  </div>
+
+  <div id="result"></div>
+
+  <script>
+    // 🔥 Reset Puter session (like incognito)
+    function resetPuterSession() {
+      try {
+        localStorage.clear();
+        sessionStorage.clear();
+        document.cookie.split(";").forEach(c => {
+          document.cookie = c
+            .replace(/^ +/, "")
+            .replace(/=.*/, "=;expires=" + new Date().toUTCString() + ";path=/");
+        });
+      } catch (e) {
+        console.warn("Session reset failed", e);
+      }
+    }
+    resetPuterSession();
+
+    let finalBase64 = null;
+    let finalMime = null;
+
+    // Convert File → Base64
+    function fileToBase64(file) {
+      return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(reader.result);
+        reader.onerror = error => reject(error);
+        reader.readAsDataURL(file);
+      });
+    }
+
+    // Compress image to target size (<= 60KB)
+    async function compressImage(file, maxSizeKB = 60) {
+      const img = new Image();
+      const base64 = await fileToBase64(file);
+      img.src = base64;
+      await new Promise(r => img.onload = r);
+
+      const canvas = document.createElement("canvas");
+      const ctx = canvas.getContext("2d");
+
+      // keep aspect ratio
+      canvas.width = img.width;
+      canvas.height = img.height;
+      ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+
+      let quality = 0.9;
+      let compressedDataUrl = canvas.toDataURL("image/jpeg", quality);
+
+      while (compressedDataUrl.length / 1024 > maxSizeKB && quality > 0.1) {
+        quality -= 0.05;
+        compressedDataUrl = canvas.toDataURL("image/jpeg", quality);
+      }
+
+      return compressedDataUrl;
+    }
+
+    async function compressAndPreview() {
+      const file = document.getElementById("image").files[0];
+      if (!file) {
+        alert("Please upload an image!");
+        return;
+      }
+
+      const compressedBase64 = await compressImage(file, 60);
+      finalBase64 = compressedBase64.split(",")[1];
+      finalMime = "image/jpeg";
+
+      const previewDiv = document.getElementById("preview");
+      const sizeKB = Math.round((compressedBase64.length * 3 / 4) / 1024);
+      previewDiv.innerHTML = `
+        <p>✅ Compressed to <b>${sizeKB} KB</b></p>
+        <img src="${compressedBase64}">
+      `;
+    }
+
+    async function generate() {
+      const prompt = document.getElementById("prompt").value;
+      const resultDiv = document.getElementById("result");
+      if (!finalBase64 || !prompt) {
+        alert("Please compress an image and enter a prompt!");
+        return;
+      }
+
+      resultDiv.innerHTML = "<p>⏳ Generating...</p>";
+
+      puter.ai.txt2img(prompt, {
+        model: "gemini-2.5-flash-image-preview",
+        input_image: finalBase64,
+        input_image_mime_type: finalMime
+      }).then((image) => {
+        resultDiv.innerHTML = "";
+        resultDiv.appendChild(image);
+
+        // Add download button
+        const downloadBtn = document.createElement("a");
+        downloadBtn.innerText = "⬇️ Download Image";
+        downloadBtn.href = image.src;
+        downloadBtn.download = "generated.png";
+        downloadBtn.className = "download-btn";
+        resultDiv.appendChild(downloadBtn);
+      }).catch(err => {
+        resultDiv.innerHTML = `<p style="color:red;">❌ Error: ${JSON.stringify(err)}</p>`;
+      });
+    }
+  </script>
+</body>
+</html>
